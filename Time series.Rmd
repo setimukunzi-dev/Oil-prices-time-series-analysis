@@ -1,0 +1,525 @@
+---
+title: "Oil Historical data"
+author: "R"
+date: "2025-12-11"
+output: pdf_document
+---
+
+1. What kind of data
+
+```{r}
+library(gridExtra)
+
+sample <- head(Oil_prices,10)
+
+pdf("sample_table.pdf", width = 8, height = 6)
+grid.table(sample)
+dev.off()
+
+summary(Oil_prices$Price, Oil_prices$Date)
+
+library(zoo)
+
+subset <- Oil_prices[Oil_prices$Date >= "2022-02-15" & Oil_prices$Date <= "2025-12-11", ]
+var(subset$Price, na.rm = TRUE)
+
+```
+
+
+```{r}
+plot(Oil_prices$Date, Oil_prices$Price, type = "l", 
+     xlab = "Date", ylab = "Price", 
+     main = "Oil Price Time Series")
+```
+
+```{r}
+pdf("myplot.pdf", width = 8, height = 6)
+plot(Oil_prices$Date, Oil_prices$Price, type = "l", 
+     xlab = "Date", ylab = "Price", 
+     main = "Oil Price Time Series")
+dev.off()
+```
+
+
+Maximum and minimum price and the dates
+
+```{r}
+max_row <- Oil_prices[which.max(Oil_prices$Price), ]
+max_price <- max_row$Price
+max_price
+max_date  <- max_row$Date
+max_date
+
+min_row <- Oil_prices[which.min(Oil_prices$Price), ]
+min_price <- min_row$Price
+min_price
+min_date  <- min_row$Date
+min_date
+
+
+```
+
+```{r}
+pdf("price_plot.pdf")
+
+plot(Oil_prices$Date, Oil_prices$Price, type = "l",
+     main = "Minimum and Maximum prices",
+     xlab = "Date",
+     ylab = "Price")
+
+points(max_date, max_price, col = "red", pch = 19)
+points(min_date, min_price, col = "blue", pch = 19)
+
+text(max_date, max_price,
+     paste0(max_date, "\n$", formatC(max_price, format = "f", digits = 2)),
+     pos = 4, offset = 0.5, cex = 0.5)
+
+text(min_date, min_price,
+     paste0(min_date, "\n$", formatC(min_price, format = "f", digits = 2)),
+     pos = 4, offset = 0.5, cex = 0.5)
+
+
+dev.off()
+```
+
+
+log transformation of the series
+
+```{r}
+Oil_prices$log_Price <- log(Oil_prices$Price)
+
+pdf("logtran.pdf", width = 8, height = 6)
+plot(Oil_prices$Date, Oil_prices$log_Price, type = "l", 
+     xlab = "Date", ylab = "log. price", 
+     main = "Log-transformed Oil Price Time Series")
+dev.off()
+```
+
+Differencing is to remove any trend component
+
+```{r}
+# log transformation
+Oil_prices$log_Price <- log(Oil_prices$Price)
+
+# first difference of log (approx. returns)
+Oil_prices$diff_log_Price <- diff(Oil_prices$log_Price, differences = 1)
+
+
+```
+
+
+```{r}
+library(dplyr)
+
+# Identify numeric columns
+num_cols <- sapply(Oil_prices, is.numeric)
+num_cols <- names(num_cols[num_cols])
+
+# Log-transform + difference
+Oil_prices <- Oil_prices %>%
+  mutate(across(all_of(num_cols), log, .names = "log_{.col}")) %>%
+  mutate(across(starts_with("log_"), ~ c(NA, diff(.)), .names = "diff_{.col}"))
+
+```
+
+
+```{r}
+pdf("logdiff.pdf", width = 8, height = 6)
+plot(Oil_prices$Date, Oil_prices$diff_log_Price, type = "l", 
+     xlab = "Date", ylab = "diff. log_price", 
+     main = "Differecing of Log-transformed Oil Price Time Series")
+dev.off()
+```
+
+
+```{r}
+library(tseries)
+adf_result <- adf.test(Oil_prices$diff_log_Price[-1], alternative = "stationary")
+print(adf_result)
+```
+
+Saving ADF test
+
+```{r}
+pdf("ADF_diff_log_price.pdf")  # saves to current working directory
+
+plot(Oil_prices$Date, Oil_prices$diff_log_Price, type = "l", 
+     xlab = "Date", ylab = "diff.log_Price", 
+     main = "Differecing of Log-transformed Oil Price Time Series")
+
+# Add ADF result as a text annotation
+text(x = length(Oil_prices$diff_log_price)*0.7,  # x-position (70% along x-axis)
+     y = max(Oil_prices$diff_log_price),        # y-position at top
+     labels = paste0("ADF stat = ", round(adf_result$statistic, 4), 
+                     "\n p-value = ", round(adf_result$p.value, 4)),
+     adj = 0, cex = 0.5)
+
+dev.off()  # close PDF device
+```
+
+```{r}
+pdf("ADF_test.pdf")  # saves to current working directory
+
+plot(Oil_prices$Date,Oil_prices$diff_log_price, type = "l", 
+     main = "Differenced Log Oil Prices with ADF Test",
+     ylab = "Diff(Log(Price))", xlab = "Time")
+
+# Add ADF result as a text annotation
+text(x = length(Oil_prices$diff_log_price)*0.7,  # x-position (70% along x-axis)
+     y = max(Oil_prices$diff_log_price),        # y-position at top
+     labels = paste0("ADF stat = ", round(adf_result$statistic, 4), 
+                     "\n p-value = ", round(adf_result$p.value, 4)),
+     adj = 0, cex = 0.8)
+
+dev.off()  # close PDF device
+```
+
+
+```{r}
+pdf("ADF_diff_log_price.pdf")  # Save to current working directory
+
+plot(Oil_prices$diff_log_price, type = "l",
+     main = "Differenced Log Oil Prices with ADF Test",
+     ylab = "Diff(Log(Price))", xlab = "Time")
+
+# Annotate ADF test statistic and p-value
+text(x = length(diff_log_price)*0.7,
+     y = max(diff_log_price, na.rm = TRUE),
+     labels = paste0("ADF stat = ", round(adf_result$statistic, 4),
+                     "\n p-value = ", round(adf_result$p.value, 4)),
+     adj = 0, cex = 0.8)
+
+dev.off()
+
+```
+
+```{r}
+pdf("ADF_diff_log_price.pdf")  # save PDF
+
+# Plot the differenced log series
+plot(Oil_prices$Date,Oil_prices$diff_log_price, type = "l",
+     main = "Differenced Log Oil Prices with ADF Test",
+     ylab = "Diff(Log(Price))", xlab = "Time")
+
+# Annotate ADF test statistic and p-value on the plot
+text(x = length(Oil_prices$diff_log_Price)*0.7,   # position on x-axis
+     y = max(Oil_prices$diff_log_Price, na.rm = TRUE),  # top of y-axis
+     labels = paste0("ADF stat = ", round(adf_result$statistic, 4),
+                     "\n p-value = ", round(adf_result$p.value, 4)),
+     adj = 0, cex = 0.2)
+
+dev.off()  # close PDF
+
+```
+```{r}
+pdf("ADF_Test_Output.pdf", width = 7, height = 4)
+
+plot.new()
+
+text(0, 1,
+     paste0(
+       "Augmented Dickey-Fuller Test\n\n",
+       "data:  Oil_prices$diff_log_Price[-1]\n",
+       "Dickey-Fuller = ", round(adf_result$statistic, 3),
+       ", Lag order = ", adf_result$parameter,
+       ", p-value = ", round(adf_result$p.value, 3), "\n",
+       "alternative hypothesis: stationary"
+     ),
+     adj = c(0, 1), cex = 1, family = "mono")
+
+dev.off()
+
+
+```
+
+Autocorrelation and Partial autocorrelation of time series
+
+```{r}
+
+
+Oil_prices$diff_log_Price <- c(NA, diff(Oil_prices$log_Price))
+
+
+# Step 1: Create differenced series with NA
+Oil_prices$diff_log_Price <- c(NA, diff(Oil_prices$log_Price))
+
+# Step 2: Use the stationary series without NA
+stationary_series <- Oil_prices$diff_log_Price[-1]
+
+# Step 3: ACF and PACF
+acf(stationary_series,
+    main = "ACF of Stationary Oil Price Series")
+
+pacf(stationary_series,
+     main = "PACF of Stationary Oil Price Series")
+
+pdf("ACF_PACF_Stationary_Oil_Prices.pdf", width = 8, height = 6)
+
+par(mfrow = c(2,1))
+
+acf(stationary_series,
+    main = "ACF of Stationary Oil Price Series")
+
+pacf(stationary_series,
+     main = "PACF of Stationary Oil Price Series")
+
+dev.off()
+
+
+
+```
+
+```{r}
+# Load required libraries
+library(forecast)
+library(tseries)
+
+# AR(1)
+ar1_model <- Arima(Oil_prices$Price, order = c(1,0,0))
+cat("\n=== AR(1) Model Summary ===\n")
+print(summary(ar1_model))
+
+# MA(1)
+ma1_model <- Arima(Oil_prices$Price, order = c(0,0,1))
+cat("\n=== MA(1) Model Summary ===\n")
+print(summary(ma1_model))
+
+# ARMA(1,1)
+arma11_model <- Arima(Oil_prices$Price, order = c(1,0,1))
+cat("\n=== ARMA(1,1) Model Summary ===\n")
+print(summary(arma11_model))
+
+#AIC/BIC
+
+
+comparison <- data.frame(
+  Model = c("AR(1)", "MA(1)", "ARMA(1,1)"),
+  AIC = c(AIC(ar1_model), AIC(ma1_model), AIC(arma11_model)),
+  BIC = c(BIC(ar1_model), BIC(ma1_model), BIC(arma11_model))
+)
+cat("\n=== Model Comparison (AIC/BIC) ===\n")
+print(comparison)
+
+#Residual diagnostics
+
+# Function to check residuals
+check_model_residuals <- function(model, model_name){
+  cat("\n--- Residual Diagnostics:", model_name, "---\n")
+  checkresiduals(model)
+}
+
+# Check residuals for each model
+check_model_residuals(ar1_model, "AR(1)")
+check_model_residuals(ma1_model, "MA(1)")
+check_model_residuals(arma11_model, "ARMA(1,1)")
+
+# Optional: Ljung-Box test for autocorrelation in residuals
+cat("\n=== Ljung-Box Test for AR(1) Residuals ===\n")
+print(Box.test(residuals(ar1_model), lag = 20, type = "Ljung-Box"))
+cat("\n=== Ljung-Box Test for MA(1) Residuals ===\n")
+print(Box.test(residuals(ma1_model), lag = 20, type = "Ljung-Box"))
+cat("\n=== Ljung-Box Test for ARMA(1,1) Residuals ===\n")
+print(Box.test(residuals(arma11_model), lag = 20, type = "Ljung-Box"))
+
+#ACF/PACF plots of residuals
+par(mfrow=c(3,2))
+acf(residuals(ar1_model), main="Residuals ACF - AR(1)")
+pacf(residuals(ar1_model), main="Residuals PACF - AR(1)")
+acf(residuals(ma1_model), main="Residuals ACF - MA(1)")
+pacf(residuals(ma1_model), main="Residuals PACF - MA(1)")
+acf(residuals(arma11_model), main="Residuals ACF - ARMA(1,1)")
+pacf(residuals(arma11_model), main="Residuals PACF - ARMA(1,1)")
+par(mfrow=c(1,1))
+
+
+
+```
+
+```{r}
+# Load required libraries
+library(forecast)
+library(tseries)
+
+# Fit models
+pdf("figure 8.pdf", width = 8, height = 6)
+plot.new()
+# AR(1)
+ar1_model <- Arima(Oil_prices$Price, order = c(1,0,0))
+cat("\n=== AR(1) Model Summary ===\n")
+print(summary(ar1_model))
+
+# MA(1)
+ma1_model <- Arima(Oil_prices$Price, order = c(0,0,1))
+cat("\n=== MA(1) Model Summary ===\n")
+print(summary(ma1_model))
+
+# ARMA(1,1)
+arma11_model <- Arima(Oil_prices$Price, order = c(1,0,1))
+cat("\n=== ARMA(1,1) Model Summary ===\n")
+print(summary(arma11_model))
+
+#  Compare models using AIC/BIC
+
+comparison <- data.frame(
+  Model = c("AR(1)", "MA(1)", "ARMA(1,1)"),
+  AIC = c(AIC(ar1_model), AIC(ma1_model), AIC(arma11_model)),
+  BIC = c(BIC(ar1_model), BIC(ma1_model), BIC(arma11_model))
+)
+cat("\n=== Model Comparison (AIC/BIC) ===\n")
+print(comparison)
+
+dev.off()
+```
+
+
+
+```{r}
+
+pdf("figure9.pdf", width = 6, height = 4)  # specify file name and size
+# Check residuals for each model
+check_model_residuals(ar1_model, "AR(1)")
+check_model_residuals(ma1_model, "MA(1)")
+check_model_residuals(arma11_model, "ARMA(1,1)")
+dev.off()  # close the PDF device
+
+```
+```{r}
+library(knitr)
+library(gridExtra)
+
+diagnostics <- data.frame(
+  Model = c("AR(1)", "MA(1)", "ARMA(1,1)"),
+  Q_statistic = c(27.678, 12800, 25.817),
+  df = c(9, 9, 8),
+  p_value = c(0.001079, "< 2.2e-16", 0.001129)
+)
+
+pdf("ljung_box_results.pdf", width = 7, height = 4)
+grid.table(diagnostics)
+dev.off()
+
+
+```
+
+Forecasting
+
+```{r}
+library(forecast)
+# Split data
+train <- Oil_prices$Price[1:(length(Oil_prices$Price) - 20)]
+test  <- Oil_prices$Price[(length(Oil_prices$Price) - 19):length(Oil_prices$Price)]
+
+# Refit model on training data
+ar1_train <- Arima(train, order = c(1,0,0))
+
+# Forecast
+fc <- forecast(ar1_train, h = 20)
+
+# Plot forecast vs actual
+autoplot(fc) +
+  autolayer(test, series = "Actual")
+
+```
+
+
+```{r}
+ar1_model <- Arima(Oil_prices$Price, order = c(1,0,0))
+cat("\n=== AR(1) Model Summary ===\n")
+print(summary(ar1_model))
+
+library(forecast)
+
+
+# h = number of periods ahead
+forecast_ar1 <- forecast(ar1_model, h = 20)
+
+forecast_df <- data.frame(
+  Point_Forecast = as.numeric(forecast_ar1$mean),
+  Lo_80 = forecast_ar1$lower[,1],
+  Hi_80 = forecast_ar1$upper[,1],
+  Lo_95 = forecast_ar1$lower[,2],
+  Hi_95 = forecast_ar1$upper[,2]
+)
+
+
+library(gridExtra)
+library(grid)
+# Save table as PDF
+
+pdf("forecast_table.pdf", width = 8, height = 6)
+grid.table(forecast_df)
+dev.off()
+
+# View forecasts
+print(forecast_ar1)
+
+pdf("Forecast.pdf", width = 7, height = 4)
+autoplot(forecast_ar1)
+dev.off()# Plot forecasts
+
+
+```
+
+
+```{r}
+library(forecast)
+accuracy(forecast_ar1, Oil_prices$Price)["Test set","RMSE"]
+accuracy(forecast_ar1, Oil_prices$Price)["Test set","MAE"]
+rmse <- sqrt(mean((test - forecast_ar1$mean)^2))
+mae  <- mean(abs(test - forecast_ar1$mean))
+
+rmse
+mae
+
+```
+
+```{r}
+test_ts <- ts(
+  test,
+  start = time(Oil_prices)[length(Oil_prices) - length(test) + 1],
+  frequency = frequency(Oil_prices)
+)
+
+accuracy(fc, test_ts)
+
+```
+
+
+Checking the validity of forecast
+
+```{r}
+h <- 20  # forecast horizon
+
+train <- Oil_prices$Price[1:(length(Oil_prices$Price) - h)]
+test  <- Oil_prices$Price[(length(Oil_prices$Price) - h + 1):length(Oil_prices$Price)]
+
+test_ts <- ts(
+  test,
+  start = time(Oil_prices$Price)[length(Oil_prices$Price) - h + 1],
+  frequency = frequency(Oil_prices$Price)
+)
+
+rmse <- accuracy(forecast_ar1, test_ts)["Test set", "RMSE"]
+rmse
+
+
+
+library(forecast)
+
+h <- 20
+
+train <- head(Oil_prices$Price, -h)
+test_ts <- tail(Oil_prices$Price, h)
+
+ar1_train <- Arima(train, order = c(1,0,0))
+fc <- forecast(ar1_train, h = h)
+
+# RMSE
+rmse <- sqrt(mean((test_ts - fc$mean)^2))
+rmse
+
+
+
+```
+
+
